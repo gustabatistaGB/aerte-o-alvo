@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pesadelo em Movimento</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Special+Elite&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: #050505;
+      color: #b3b3b3;
+      font-family: 'Special Elite', monospace;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: crosshair;
+    }
+
+    /* Animação de tremor de tela ao atirar */
+    @keyframes shake {
+      0% { transform: translate(1px, 1px) rotate(0deg); }
+      20% { transform: translate(-3px, 0px) rotate(1deg); }
+      40% { transform: translate(1px, -1px) rotate(-1deg); }
+      60% { transform: translate(-2px, 1px) rotate(0deg); }
+      80% { transform: translate(2px, 1px) rotate(1deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
+    }
+
+    .shake {
+      animation: shake 0.12s ease-in-out;
+    }
+
+    /* Efeitos visuais sombrios de iluminação e ilusão de neblina */
+    .vignette {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      box-shadow: inset 0 0 160px rgba(0, 0, 0, 0.98);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .fog {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle, rgba(30, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.85) 100%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    header {
+      z-index: 11;
+      display: flex;
+      gap: 30px;
+      margin-bottom: 15px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      font-size: 1.2rem;
+      text-shadow: 0 0 10px rgba(255, 0, 0, 0.7);
+    }
+
+    .stat-val {
+      color: #8b0000;
+      font-weight: bold;
+    }
+
+    #game-container {
+      position: relative;
+      width: 850px;
+      height: 520px;
+      background: #090909;
+      border: 2px solid #3a0000;
+      box-shadow: 0 0 35px rgba(139, 0, 0, 0.3);
+      overflow: hidden;
+      z-index: 5;
+      border-radius: 4px;
+    }
+
+    /* Estilização base de alvos */
+    .target {
+      position: absolute;
+      border-radius: 50%;
+      cursor: crosshair;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform, left, top;
+      transition: transform 0.1s ease;
+    }
+
+    /* Alvo Normal (Sombra Maligna) */
+    .target.normal {
+      background: radial-gradient(circle, #ff0000 0%, #7a0000 65%, #000 100%);
+      box-shadow: 0 0 18px #ff0000;
+      animation: pulse-normal 0.8s infinite alternate ease-in-out;
+    }
+
+    .target.normal::before, .target.normal::after {
+      content: '';
+      position: absolute;
+      background: rgba(0, 0, 0, 0.85);
+    }
+    .target.normal::before { width: 100%; height: 2px; }
+    .target.normal::after { width: 2px; height: 100%; }
+
+    /* Alvo Amaldiçoado (Alvo Proibido - Perde Pontos) */
+    .target.cursed {
+      background: radial-gradient(circle, #00ffcc 0%, #005544 65%, #000 100%);
+      box-shadow: 0 0 20px #00ffcc;
+      animation: pulse-cursed 0.6s infinite alternate ease-in-out;
+    }
+
+    .target.cursed::before {
+      content: '☠';
+      font-size: 1.2rem;
+      color: #000;
+      font-weight: bold;
+    }
+
+    @keyframes pulse-normal {
+      0% { box-shadow: 0 0 10px #7a0000; }
+      100% { box-shadow: 0 0 25px #ff0000; }
+    }
+
+    @keyframes pulse-cursed {
+      0% { box-shadow: 0 0 10px #005544; }
+      100% { box-shadow: 0 0 30px #00ffcc; }
+    }
+
+    /* Partículas de Sangue/Energia */
+    .splatter {
+      position: absolute;
+      pointer-events: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      animation: explode 0.45s forwards ease-out;
+    }
+
+    @keyframes explode {
+      0% { opacity: 1; transform: translate(0, 0) scale(1.2); }
+      100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+    }
+
+    /* Notificação visual flutuante (+10 / -20) */
+    .score-popup {
+      position: absolute;
+      font-family: 'Creepster', cursive;
+      font-size: 1.8rem;
+      pointer-events: none;
+      z-index: 15;
+      animation: floatUp 0.6s forwards ease-out;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-30px) scale(1.3); }
+    }
+
+    /* Overlays de Tela */
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(4, 4, 4, 0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+
+    h1 {
+      font-family: 'Creepster', cursive;
+      font-size: 4rem;
+      color: #8b0000;
+      text-shadow: 0 0 20px #ff0000;
+      margin-bottom: 10px;
+      letter-spacing: 4px;
+    }
+
+    p {
+      margin-bottom: 20px;
+      color: #aaa;
+      text-align: center;
+      max-width: 80%;
+      line-height: 1.4;
+    }
+
+    .instructions {
+      font-size: 0.95rem;
+      color: #777;
+      margin-bottom: 25px;
+    }
+
+    button {
+      background: #1a0000;
+      color: #b3b3b3;
+      border: 1px solid #8b0000;
+      padding: 12px 30px;
+      font-family: 'Special Elite', monospace;
+      font-size: 1.2rem;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      box-shadow: 0 0 10px rgba(139, 0, 0, 0.4);
+    }
+
+    button:hover {
+      background: #8b0000;
+      color: #000;
+      box-shadow: 0 0 25px #ff0000;
+    }
+
+    .hide {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="vignette"></div>
+  <div class="fog"></div>
+
+  <header>
+    <div>Pontos: <span id="score" class="stat-val">0</span></div>
+    <div>Tempo: <span id="time" class="stat-val">30</span>s</div>
+    <div>Recorde: <span id="high-score" class="stat-val">0</span></div>
+  </header>
+
+  <div id="game-container">
+    <div id="start-screen" class="overlay">
+      <h1>Pesadelo Rápido</h1>
+      <p>Acerte os alvos vermelhos que surgem e se movem velozmente!</p>
+      <p class="instructions">⚠️ EVITE OS ALVOS CRÂNIO ESVERDEADOS OU PERDERÁ PONTOS!</p>
+      <button id="start-btn">INICIAR CAÇADA</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hide">
+      <h1>Fim da Sobrevivência</h1>
+      <p>Sua pontuação final: <span id="final-score" class="stat-val">0</span></p>
+      <button id="restart-btn">TENTAR NOVAMENTE</button>
+    </div>
+  </div>
+
+  <script>
+    const container = document.getElementById('game-container');
+    const scoreEl = document.getElementById('score');
+    const timeEl = document.getElementById('time');
+    const highScoreEl = document.getElementById('high-score');
+    const finalScoreEl = document.getElementById('final-score');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+
+    let score = 0;
+    let time = 30;
+    let timerInterval = null;
+    let animLoopId = null;
+    let targets = [];
+    let gameActive = false;
+    let highScore = localStorage.getItem('horror_target_fast_highscore') || 0;
+
+    const MAX_TARGETS = 6;
+
+    highScoreEl.textContent = highScore;
+
+    function startGame() {
+      score = 0;
+      time = 30;
+      gameActive = true;
+      targets = [];
+      scoreEl.textContent = score;
+      timeEl.textContent = time;
+
+      // Limpa alvos remanescentes no container
+      document.querySelectorAll('.target').forEach(t => t.remove());
+
+      startScreen.classList.add('hide');
+      gameOverScreen.classList.add('hide');
+
+      timerInterval = setInterval(() => {
+        time--;
+        timeEl.textContent = time;
+        if (time <= 0) {
+          endGame();
+        }
+      }, 1000);
+
+      // Preenche os alvos na tela
+      for (let i = 0; i < MAX_TARGETS; i++) {
+        spawnTarget();
+      }
+
+      // Inicia loop de animação contínua e veloz
+      if (animLoopId) cancelAnimationFrame(animLoopId);
+      updateMovement();
+    }
+
+    function endGame() {
+      gameActive = false;
+      clearInterval(timerInterval);
+      if (animLoopId) cancelAnimationFrame(animLoopId);
+
+      document.querySelectorAll('.target').forEach(t => t.remove());
+      targets = [];
+
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('horror_target_fast_highscore', highScore);
+        highScoreEl.textContent = highScore;
+      }
+
+      finalScoreEl.textContent = score;
+      gameOverScreen.classList.remove('hide');
+    }
+
+    function spawnTarget() {
+      if (!gameActive) return;
+
+      const target = document.createElement('div');
+      target.classList.add('target');
+
+      // 25% de chance de gerar um alvo amaldiçoado (que retira pontos)
+      const isCursed = Math.random() < 0.25;
+      if (isCursed) {
+        target.classList.add('cursed');
+      } else {
+        target.classList.add('normal');
+      }
+
+      const size = Math.floor(Math.random() * 20) + 38;
+      target.style.width = `${size}px`;
+      target.style.height = `${size}px`;
+
+      const maxX = container.clientWidth - size;
+      const maxY = container.clientHeight - size;
+
+      let x = Math.random() * maxX;
+      let y = Math.random() * maxY;
+
+      // Velocidades altas e variadas para movimentação acelerada
+      let vx = (Math.random() - 0.5) * (Math.random() * 6 + 4);
+      let vy = (Math.random() - 0.5) * (Math.random() * 6 + 4);
+
+      target.style.left = `${x}px`;
+      target.style.top = `${y}px`;
+
+      const targetObj = { element: target, x, y, vx, vy, size, isCursed };
+
+      target.addEventListener('mousedown', (e) => {
+        if (!gameActive) return;
+        e.stopPropagation();
+
+        if (targetObj.isCursed) {
+          score -= 20;
+          showPopup(e.clientX, e.clientY, '-20', '#00ffcc');
+          createSplatter(e.clientX, e.clientY, '#00ffcc');
+        } else {
+          score += 10;
+          showPopup(e.clientX, e.clientY, '+10', '#ff0000');
+          createSplatter(e.clientX, e.clientY, '#ff0000');
+        }
+
+        scoreEl.textContent = score;
+        triggerShake();
+
+        // Remove o alvo atingido e cria um novo
+        target.remove();
+        targets = targets.filter(t => t !== targetObj);
+        spawnTarget();
+      });
+
+      container.appendChild(target);
+      targets.push(targetObj);
+    }
+
+    function updateMovement() {
+      if (!gameActive) return;
+
+      const maxX = container.clientWidth;
+      const maxY = container.clientHeight;
+
+      targets.forEach(t => {
+        t.x += t.vx;
+        t.y += t.vy;
+
+        // Quique rápido nas bordas
+        if (t.x <= 0 || t.x + t.size >= maxX) {
+          t.vx *= -1;
+          t.x = Math.max(0, Math.min(t.x, maxX - t.size));
+        }
+        if (t.y <= 0 || t.y + t.size >= maxY) {
+          t.vy *= -1;
+          t.y = Math.max(0, Math.min(t.y, maxY - t.size));
+        }
+
+        t.element.style.left = `${t.x}px`;
+        t.element.style.top = `${t.y}px`;
+      });
+
+      animLoopId = requestAnimationFrame(updateMovement);
+    }
+
+    function createSplatter(x, y, color) {
+      const rect = container.getBoundingClientRect();
+      const relX = x - rect.left;
+      const relY = y - rect.top;
+
+      const particleCount = 14;
+      for (let i = 0; i < particleCount; i++) {
+        const particle = document.createElement('div');
+        particle.classList.add('splatter');
+        particle.style.left = `${relX}px`;
+        particle.style.top = `${relY}px`;
+        particle.style.background = color;
+        particle.style.boxShadow = `0 0 8px ${color}`;
+
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 70 + 20;
+        const dx = Math.cos(angle) * speed + 'px';
+        const dy = Math.sin(angle) * speed + 'px';
+
+        particle.style.setProperty('--dx', dx);
+        particle.style.setProperty('--dy', dy);
+
+        container.appendChild(particle);
+        setTimeout(() => particle.remove(), 450);
+      }
+    }
+
+    function showPopup(x, y, text, color) {
+      const rect = container.getBoundingClientRect();
+      const popup = document.createElement('div');
+      popup.classList.add('score-popup');
+      popup.textContent = text;
+      popup.style.color = color;
+      popup.style.textShadow = `0 0 10px ${color}`;
+      popup.style.left = `${x - rect.left - 15}px`;
+      popup.style.top = `${y - rect.top - 20}px`;
+
+      container.appendChild(popup);
+      setTimeout(() => popup.remove(), 600);
+    }
+
+    function triggerShake() {
+      document.body.classList.add('shake');
+      setTimeout(() => document.body.classList.remove('shake'), 120);
+    }
+
+    // Erro de tiro ao clicar fora
+    container.addEventListener('mousedown', () => {
+      if (!gameActive) return;
+      triggerShake();
+    });
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+  </script>
+</body>
+</html>
